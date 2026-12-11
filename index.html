@@ -50,13 +50,22 @@ td input{width:64px;font-size:13px;padding:3px 5px;border:1px solid var(--lin);b
 .rk .fx{position:absolute;top:0;bottom:0;background:#ffffff40;border-left:1px dashed #1baf7a;border-right:1px dashed #1baf7a}
 .leg{font-size:11.5px;color:var(--ink2);display:flex;gap:12px;flex-wrap:wrap;margin:-2px 0 4px} .leg i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:4px;vertical-align:-1px}
 .sw{display:inline-flex;border:1px solid var(--lin);border-radius:8px;overflow:hidden;font-size:12px;float:right} .sw span{padding:4px 9px;cursor:pointer} .sw span.on{background:var(--verde);color:#fff}
+.cards8{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:8px} .cards8 .c8{background:#fff;border:1px solid var(--lin);border-radius:10px;padding:8px 11px;cursor:pointer;user-select:none} .cards8 .c8.on{outline:2px solid #173d2a}
+.c8 .v{font-size:25px;font-weight:700;line-height:1.15;font-variant-numeric:tabular-nums} .c8 .r{font-size:12px;color:var(--ink2)}
+@media(max-width:1000px){.cards8{grid-template-columns:repeat(4,minmax(0,1fr))} .cards8 .c8{padding:7px 8px} .c8 .v{font-size:21px} .c8 .r{font-size:11px}}
+.cfgc{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:12.5px;color:var(--ink2);align-items:center;margin-bottom:4px} .cfgc label{display:inline-flex;align-items:center;gap:5px;cursor:pointer} .cfgc input[type=number]{width:58px;font-size:13px;padding:3px 5px;border:1px solid var(--lin);border-radius:6px}
+#gcheg svg{display:block;width:100%}
 </style></head><body>
 <div id="login"><form id="fl"><b style="font-size:18px">🔒 Painel COA</b><input id="senha" type="password" placeholder="Senha" autocomplete="current-password"><button>Entrar</button><small id="lerr" style="color:#c62828"></small></form></div>
 <header><div class="hl"><h1 id="tit">Painel COA<small id="sub">carregando…</small></h1><button id="atu" title="Atualizar">↻</button></div>
 <div class="abas"><span class="aba on" data-a="colheita">🌾 Colheita</span><span class="aba" data-a="caminhoes">🚛 Caminhões</span></div></header>
 <main id="m-colheita"></main>
 <main id="m-caminhoes" style="display:none">
-  <div id="msg2"></div><div class="filtros" id="unid2"></div><div class="kpis" id="kpis2"></div>
+  <div id="msg2"></div><div class="filtros" id="unid2"></div><div class="cards8" id="kpis2"></div>
+  <div class="painel" id="pcheg" style="display:none"><h3>📦 Previsto x Realizado na usina por hora <small id="cheg-res"></small></h3>
+    <div class="cfgc"><label>carga padrão <input type="number" id="cfg-carga" min="1" max="200"> t</label><label><input type="checkbox" id="cfg-todos"> contar também campo (T2), vazios (T1) e usina (T4)</label><label><input type="checkbox" id="cfg-prev"> mostrar previsto</label></div>
+    <div id="gcheg"></div><div class="leg" style="margin:4px 0 0"><span><i style="background:#b7dcc5"></i>previsto</span><span><i style="background:#1e7a46"></i>chegou na usina</span><span><i style="background:#fff;outline:1.5px dashed #1e7a46"></i>ainda chega nesta hora</span><span>(em viagens)</span></div></div>
+  <div class="painel" id="pviag" style="display:none"><h3>🚚 Viagens por frente <small id="viag-res"></small></h3><div id="tviag"></div><div class="nota" style="margin-top:6px">Viagem = saiu carregado do campo e chegou na usina (pelo GPS, hoje desde as 06h). A frente vem da fazenda onde o caminhão carregou: é a frente que tem colhedora cortando nessa fazenda. Toneladas = viagens × carga padrão do gráfico acima. Toque na frente para ver as viagens.</div></div>
   <div class="filtros"><input id="busca" placeholder="Buscar frota, placa ou transportadora"></div>
   <div class="filtros" id="fases2"></div>
   <div class="leg2" id="leg2"></div>
@@ -78,7 +87,7 @@ function chamar(fn,ok){
     .catch(e=>{ $('sub').textContent='⚠ erro ao ler: '+(e.message||e); });
 }
 function checa(d){ if(d.erro==='senha'){ $('login').style.display='flex'; $('lerr').textContent=SENHA?'Senha incorreta.':''; return false; } $('login').style.display='none'; lsS('coa-senha',SENHA); return true; }
-function trocaAba(a){ ABA=a; lsS('coa-aba',a); document.querySelectorAll('.aba').forEach(x=>x.classList.toggle('on',x.dataset.a===a)); $('m-colheita').style.display=a==='colheita'?'':'none'; $('m-caminhoes').style.display=a==='caminhoes'?'':'none'; buscar(); if(a==='caminhoes') setTimeout(()=>{ mapa.invalidateSize(); if(DADOS.length){ enquadrou=false; desenhaCaminhoes(); } },150); }
+function trocaAba(a){ ABA=a; lsS('coa-aba',a); document.querySelectorAll('.aba').forEach(x=>x.classList.toggle('on',x.dataset.a===a)); $('m-colheita').style.display=a==='colheita'?'':'none'; $('m-caminhoes').style.display=a==='caminhoes'?'':'none'; buscar(); if(a==='caminhoes') setTimeout(()=>{ mapa.invalidateSize(); desenhaChegadas(); if(DADOS.length){ enquadrou=false; desenhaCaminhoes(); } },150); }
 function buscar(){ $('sub').textContent='atualizando…'; if(ABA==='colheita') chamar('dadosColheita',recebeColheita); else chamar('dadosCaminhoes',recebeCaminhoes); }
 
 // ===================== COLHEITA =====================
@@ -94,14 +103,53 @@ function recebeColheita(txt){
   if(pv) pv.linhas.forEach(r=>{ const [h,u,fr,eq,tot,cor,vt]=r; if(!fr||!eq) return; const base={h:+h,uni:u,fr:String(fr).trim(),eq:String(eq).trim(),prev:true};
     if(cor>0) CO.linhas.push(Object.assign({},base,{t:+cor,op:'CORTE DE CANA',vel:vt/cor})); if(tot-cor>0) CO.linhas.push(Object.assign({},base,{t:tot-cor,op:'OUTRO',vel:NaN})); });
   $('sub').textContent='Colheita · oficial até '+(ultH==null?'-':String(ultH).padStart(2,'0')+'h')+(pv&&pv.linhas.length?' · prévia (Monit) até '+pv.ate:'')+' · conferido às '+new Date(d.lido||Date.now()).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'});
+  // [CEM] colhedoras da Axiagro (o Apps Script manda por colhedora e hora: [hora, unidade, frente, frota, tempo total, tempo cortando, velocidade × tempo])
+  CO.cem=d.cem||null; const hAt=new Date().getHours();
+  if(d.cem&&Array.isArray(d.cem.linhas)) d.cem.linhas.forEach(r=>{ const [h,u,fr,eq,tot,cor,vt]=r, base={h:+h,uni:u||'CEM',fr:String(fr),eq:String(eq),prev:+h===hAt};
+    if(cor>0) CO.linhas.push(Object.assign({},base,{t:+cor,op:'CORTE DE CANA',vel:vt/cor})); if(tot-cor>0) CO.linhas.push(Object.assign({},base,{t:tot-cor,op:'OUTRO',vel:NaN})); });
+  if(d.alarcom&&!d.alarcom.erro&&Array.isArray(d.alarcom.linhas)) alcDoServidor(d.alarcom); else alcCarregar(false);
   desenhaColheita();
+}
+// [Alarcom] o Apps Script já manda pronto: corte só DENTRO do talhão (shape) — [hora, frente, frota, horas com sinal, horas cortando, km cortando]
+function alcDoServidor(A){
+  const out=[], agora=Date.now(), hAtual=new Date().getHours();
+  A.linhas.forEach(r=>{ const [h,fr,eq,obs,cor,km]=r, prev=+h===hAtual, tot=prev?Math.max(cor,(agora%3600e3)/3600e3):1;
+    if(cor>0) out.push({h:+h,uni:'TERCEIROS',fr,eq:String(eq),t:cor,op:'CORTE DE CANA',vel:km/cor,alc:true,prev});
+    if(tot-cor>0) out.push({h:+h,uni:'TERCEIROS',fr,eq:String(eq),t:tot-cor,op:'OUTRO',vel:NaN,alc:true,prev}); });
+  ALC={linhas:out,t:Date.now(),erro:'',n:A.n||new Set(A.linhas.map(r=>r[2])).size,ocupado:false,shape:true};
+}
+// ===== [Alarcom] colhedoras de terceiros: corte estimado pelo GPS (planilha RPA - Alarcom, aba Maquinas_Percurso) =====
+const ALC_URL='https://script.google.com/macros/s/AKfycbxmw-Ykouz7ouk38oVogUT6X8McSe-t41TDPUn3Cjhs863vv92tR1Wd_RG8M76LJfah/exec?id=1xJFHiowc7G8oXJ-maD95Ux_7KCVHO-FXwtD7d-SV5YE&aba=Maquinas_Percurso';
+let ALC={linhas:[],t:0,erro:'',n:0,ocupado:false}, ALC_ON=ls('coa-alc-on',true);
+const VCORTE=[1.5,9.5];   // km/h: faixa considerada corte
+function alcCarregar(forcar){
+  if(!ALC_ON||ALC.ocupado||(!forcar&&Date.now()-ALC.t<120000)) return;
+  ALC.ocupado=true;
+  fetch(ALC_URL+'&_='+Date.now()).then(r=>r.text()).then(t=>{
+    if(/^\s*(ERRO|<)/i.test(t)) throw new Error(t.slice(0,80));
+    const L=t.trim().split('\n'), cab=L[0].split(';'), c=n=>cab.indexOf(n);
+    const cN=c('Nome'),cT=c('Tipo'),cF=c('Frente'),cFr=c('Frota'),cD=c('DataHora'),cLa=c('Latitude'),cLo=c('Longitude'),cV=c('Velocidade'),cI=c('Ignicao');
+    const by={}; L.slice(1).forEach(l=>{ const r=l.split(';'); if(String(r[cT]).toUpperCase().indexOf('COLHED')<0) return; const ts=parseDH(r[cD]); if(!isFinite(ts)) return; let fr=String(r[cF]||'').trim(); if(!fr){ const mm=String(r[cN]||'').match(/F(?:RENTE)?\s*(\d+)/i); if(mm) fr=mm[1]; } (by[r[cFr]]||(by[r[cFr]]=[])).push({ts,fr,la:num(r[cLa]),lo:num(r[cLo]),v:num(r[cV])||0,ig:String(r[cI])!=='0'}); });
+    const out=[], agora=Date.now(), hAtual=new Date().getHours();
+    Object.keys(by).forEach(eq=>{ const a=by[eq].sort((x,y)=>x.ts-y.ts).filter((p,i,arr)=>!i||p.ts!==arr[i-1].ts);
+      const H={};   // hora -> {cor (h), dist (km), fr}
+      for(let i=1;i<a.length;i++){ const p=a[i-1], q=a[i], dt=(q.ts-p.ts)/3600e3; if(dt<=0||dt>5/60) continue;
+        const d=kmEntre(p.la,p.lo,q.la,q.lo), vs=d/dt, h=new Date(p.ts).getHours(), o=H[h]||(H[h]={cor:0,dist:0,fr:''}); if(p.fr) o.fr=p.fr;
+        if(p.ig&&q.ig&&vs>=VCORTE[0]&&vs<=VCORTE[1]&&p.v<=12&&q.v<=12){ o.cor+=dt; o.dist+=d; } }
+      Object.keys(H).forEach(hs=>{ const h=+hs, o=H[h], prev=h===hAtual, fr=o.fr?'F'+o.fr+' (terc.)':'Sem frente (terc.)';
+        const tot=prev?Math.max(o.cor,(agora%3600e3)/3600e3):1;
+        if(o.cor>0) out.push({h,uni:'TERCEIROS',fr,eq,t:o.cor,op:'CORTE DE CANA',vel:o.dist/o.cor,alc:true,prev});
+        if(tot-o.cor>0) out.push({h,uni:'TERCEIROS',fr,eq,t:tot-o.cor,op:'OUTRO',vel:NaN,alc:true,prev}); }); });
+    ALC={linhas:out,t:Date.now(),erro:'',n:Object.keys(by).length,ocupado:false};
+    if(ABA==='colheita'&&CO.linhas) desenhaColheita();
+  }).catch(e=>{ ALC.erro=String(e.message||e); ALC.ocupado=false; ALC.t=Date.now(); if(ABA==='colheita'&&CO.linhas) desenhaColheita(); });
 }
 const tchDe=fr=>{ if(TCH_MAN[fr]>0) return {v:+TCH_MAN[fr],f:'manual'}; const x=CO.tch[fr]; if(x&&x.tch>0) return {v:x.tch,f:x.fonte,faz:x.faz}; return {v:+TCH_PADRAO,f:'padrão'}; };
 // projeção 24h (por colhedora): % do tempo em corte × 24h × velocidade × TCH × espaçamento ÷ 10 — soma das colhedoras
 function projecao(recs){ const q={}; recs.forEach(o=>{ const e=q[o.eq]||(q[o.eq]={cor:0,tot:0,vt:0,esp:o.esp,tch:o.tch}); e.cor+=o.cor; e.tot+=o.tot; e.vt+=o.vel*o.cor; }); let cor=0,tot=0,t=0,ha=0; Object.values(q).forEach(e=>{ cor+=e.cor; tot+=e.tot; if(e.tot>0){ const h=24*e.vt*e.esp/(10*e.tot); ha+=h; t+=h*e.tch; } }); return {pc:tot?cor/tot*100:NaN,prevH:tot?cor/tot*24:NaN,t,ha}; }
 function calcula(linhas){
   // por colhedora e hora — mesma conta do Painel de Colheita: (corte ÷ tempo) × velocidade × TCH × espaçamento ÷ 10
-  const m={}; linhas.forEach(r=>{ const k=r.eq+'|'+r.h; const o=m[k]||(m[k]={eq:r.eq,h:r.h,fr:r.fr,uni:r.uni,tot:0,cor:0,vt:0,prev:!!r.prev}); o.tot+=r.t; if(r.op==='CORTE DE CANA'){ o.cor+=r.t; if(isFinite(r.vel)) o.vt+=r.vel*r.t; } });
+  const m={}; linhas.forEach(r=>{ const k=r.eq+'|'+r.h; const o=m[k]||(m[k]={eq:r.eq,h:r.h,fr:r.fr,uni:r.uni,tot:0,cor:0,vt:0,prev:!!r.prev,alc:!!r.alc}); o.tot+=r.t; if(r.op==='CORTE DE CANA'){ o.cor+=r.t; if(isFinite(r.vel)) o.vt+=r.vel*r.t; } });
   return Object.values(m).map(o=>{ const esp=CO.l2.has(o.eq)?3:1.5, vel=o.cor?o.vt/o.cor:0, tch=tchDe(o.fr).v; const ton=o.tot?(o.cor/o.tot)*vel*tch*esp/10:0; return Object.assign(o,{esp,vel,tch,ton,real:o.prev?o.cor*vel*tch*esp/10:ton,ha:o.prev?o.cor*vel*esp/10:(o.tot?(o.cor/o.tot)*vel*esp/10:0)}); });
   // prévia (hora em andamento): ton = ritmo t/h; real = o que já foi colhido até agora
 }
@@ -149,7 +197,10 @@ function graficoHora(pts){   // barras = t/h ; linha = acumulado (eixo da direit
   HS.forEach((h,i)=>{ if(n>14&&W<600&&i%2) return; s+='<text x="'+X(i)+'" y="'+(y0+ch+16)+'" text-anchor="middle" font-size="11" fill="#5b6b62">'+String(h).padStart(2,'0')+'h</text>'; });
   const media=pts.filter(p=>!p.prev), md=media.length?media.reduce((a,p)=>a+p.v,0)/media.length:NaN;
   pts.forEach((p,k)=>{ const i=HS.indexOf(p.h), x=X(i)-bw/2, y=Y(p.v);
-    s+='<g><rect x="'+x.toFixed(1)+'" y="'+y.toFixed(1)+'" width="'+bw.toFixed(1)+'" height="'+(y0+ch-y).toFixed(1)+'" rx="3" fill="'+(p.prev?'#2a78d633':(isFinite(md)&&p.v<md*.7?'#e3494899':'#2a78d6'))+'"'+(p.prev?' stroke="#2a78d6" stroke-dasharray="4 3"':'')+'><title>'+String(p.h).padStart(2,'0')+'h · '+fmt(p.v)+' t/h · acumulado '+fmt(acs[k])+' t'+(p.n?' · '+p.n+' colhedoras':'')+(p.prev?' · PRÉVIA (Monit)':'')+'</title></rect>';
+    const va=p.va||0, ya=Y(p.v-va), tit='<title>'+String(p.h).padStart(2,'0')+'h · '+fmt(p.v)+' t/h'+(va?' (Solinftec '+fmt(p.v-va)+' + Alarcom '+fmt(va)+')':'')+(p.ha?' · '+fmt(p.ha,1)+' ha':'')+' · acumulado '+fmt(acs[k])+' t'+(p.n?' · '+p.n+' colhedoras':'')+(p.prev?' · PRÉVIA (hora em andamento)':'')+'</title>';
+    s+='<g><rect x="'+x.toFixed(1)+'" y="'+ya.toFixed(1)+'" width="'+bw.toFixed(1)+'" height="'+Math.max(0,y0+ch-ya).toFixed(1)+'" rx="3" fill="'+(p.prev?'#2a78d633':(isFinite(md)&&p.v<md*.7?'#e3494899':'#2a78d6'))+'"'+(p.prev?' stroke="#2a78d6" stroke-dasharray="4 3"':'')+'>'+tit+'</rect>';
+    if(va>0) s+='<rect x="'+x.toFixed(1)+'" y="'+y.toFixed(1)+'" width="'+bw.toFixed(1)+'" height="'+Math.max(0,ya-y).toFixed(1)+'" rx="3" fill="'+(p.prev?'#e08a0033':'#e08a00')+'"'+(p.prev?' stroke="#e08a00" stroke-dasharray="4 3"':'')+'>'+tit+'</rect>';
+    if(p.ha&&n<=(W<600?10:20)&&y0+ch-y>16) s+='<text x="'+X(i)+'" y="'+(y0+ch-4)+'" text-anchor="middle" font-size="10" font-weight="700" fill="'+(p.prev?'#8a6d1f':'#fff')+'">'+fmt(p.ha,1)+' ha</text>';
     if(n<=(W<600?10:20)) s+='<text x="'+X(i)+'" y="'+(y-5)+'" text-anchor="middle" font-size="11" font-weight="700" fill="#1f2a24">'+fmt(p.v)+'</text>'; s+='</g>'; });
   if(isFinite(md)) s+='<line x1="'+x0+'" x2="'+x1+'" y1="'+Y(md)+'" y2="'+Y(md)+'" stroke="#2a78d6" stroke-dasharray="6 4" opacity=".6"/><text x="'+(x1-4)+'" y="'+(Y(md)+13)+'" text-anchor="end" font-size="10.5" fill="#2a78d6">média '+fmt(md)+' t/h</text>';
   const L=pts.map((p,k)=>[X(HS.indexOf(p.h)),Ya(acs[k])]);
@@ -165,12 +216,12 @@ function ranking(it,campo,fmtv,cor,attr,faixa){   // barras horizontais
     return '<div class="nm" '+(attr?attr+'="'+esc(o.nome)+'"':'')+' title="'+esc(o.nome)+'">'+esc(o.nome)+'</div><div class="tr"><div class="br" style="width:'+pc.toFixed(1)+'%;background:'+cor(o)+'"></div>'+(faixa?'<div class="fx" style="left:'+(faixa[0]/mx*100)+'%;width:'+((faixa[1]-faixa[0])/mx*100)+'%"></div>':'')+'</div><div class="vl">'+fmtv(v)+'</div>'; }).join('')+'</div>';
 }
 function desenhaColheita(){
-  const L0=CO.linhas, unis=[...new Set(L0.map(r=>r.uni).filter(Boolean))].sort();
+  const eqSol=new Set(CO.linhas.map(r=>r.eq)), L0=CO.linhas.concat(ALC_ON?ALC.linhas.filter(r=>!eqSol.has(r.eq)):[]), unis=[...new Set(L0.map(r=>r.uni).filter(Boolean))].sort();
   const base=L0.filter(r=>(!C_UNI||r.uni===C_UNI)&&!OCULTAS.has(r.fr)), frentes=[...new Set(base.map(r=>r.fr))].sort((a,b)=>a.localeCompare(b,'pt-BR',{numeric:true}));
   if(C_FR&&!frentes.includes(C_FR)) C_FR='';
   const sel=base.filter(r=>!C_FR||r.fr===C_FR), EH=calcula(sel);
   const ton=EH.reduce((a,o)=>a+o.real,0), tonOf=EH.filter(o=>!o.prev).reduce((a,o)=>a+o.ton,0), cor=EH.reduce((a,o)=>a+o.cor,0), vt=EH.reduce((a,o)=>a+o.vel*o.cor,0), ha=EH.reduce((a,o)=>a+o.ha,0);
-  const porH={}; EH.forEach(o=>{ const p=porH[o.h]||(porH[o.h]={h:o.h,v:0,r:0,n:0,prev:false}); p.v+=o.ton; p.r+=o.real; if(o.prev) p.prev=true; if(o.cor>0) p.n++; });
+  const porH={}; EH.forEach(o=>{ const p=porH[o.h]||(porH[o.h]={h:o.h,v:0,r:0,n:0,prev:false,va:0,ha:0}); p.v+=o.ton; p.r+=o.real; p.ha+=o.ha; if(o.alc) p.va+=o.ton; if(o.prev) p.prev=true; if(o.cor>0) p.n++; });
   const horas=ORDEM.filter(h=>porH[h]&&porH[h].v>0), horasOf=horas.filter(h=>!porH[h].prev); let ac=0; const pts=horas.map(h=>({h,v:C_MODO==='ac'?(ac+=porH[h].r):porH[h].v,n:porH[h].n,prev:porH[h].prev}));
   const nCol=new Set(EH.filter(o=>o.cor>0).map(o=>o.eq)).size, tchSel=C_FR?tchDe(C_FR):null;
   let h='';
@@ -181,37 +232,39 @@ function desenhaColheita(){
   h+='<div class="topo">'+
     '<div class="kpi" style="--c:#2a78d6"><b>Cana colocada (estimada)</b><div class="v">'+fmt(ton)+' t</div><small>'+fmt(ha,1)+' ha cortados</small></div>'+
     '<div class="kpi" style="--c:#1baf7a"><b>Ritmo médio</b><div class="v">'+fmt(horasOf.length?tonOf/horasOf.length:NaN)+' t/h</div><small>média das '+horasOf.length+' horas fechadas com corte</small></div>'+
+    '<div class="kpi" style="--c:#8a6d1f"><b>Ha/hora</b><div class="v">'+fmt(horasOf.length?horasOf.reduce((a,h)=>a+porH[h].ha,0)/horasOf.length:NaN,1)+' ha/h</div><small>média das horas fechadas · '+fmt(ha,1)+' ha no dia</small></div>'+
     '<div class="kpi" style="--c:#6250d6"><b>Horas de corte</b><div class="v">'+fHM(cor)+'</div><small>'+nCol+' colhedoras cortando · '+fmt(PJ.pc,1)+'% do tempo → prev. '+fHM(PJ.prevH)+'/colhed. em 24h</small></div>'+
     '<div class="kpi" style="--c:#e08a00"><b>Projeção 24h</b><div class="v">'+fmt(PJ.t)+' t</div><small>% corte × 24h × vel. × TCH × espaçamento</small></div>'+
     (!tchSel&&ha>0?'<div class="kpi" style="--c:#e34948"><b>TCH médio</b><div class="v">'+fmt(ton/ha,1)+'</div><small>cana total ÷ hectares ('+fmt(ha,1)+' ha)</small></div>':'')+
     (tchSel?'<div class="kpi" style="--c:#e34948"><b>TCH usado</b><div class="v">'+fmt(tchSel.v,1)+'</div><small>'+tchSel.f+(tchSel.faz?' · '+esc(tchSel.faz.join(', ')):'')+'</small></div>':'')+
     '<div class="kpi gauge" style="--c:'+velCor(velM)+'">'+velocimetro(velM)+'<div class="gi"><b>Velocidade de corte</b><small>média ponderada pelo tempo de corte<br>faixa ideal: '+fmt(VEL_FX[0],1)+' a '+fmt(VEL_FX[1],1)+' km/h</small></div></div>'+
   '</div>';
-  const pts2=horas.map(h=>({h,v:porH[h].v,r:porH[h].r,n:porH[h].n,prev:porH[h].prev}));
-  h+='<div class="painel"><h3>'+(C_FR?esc(C_FR):(C_UNI||'Todas as unidades'))+' — cana colocada por hora</h3><div class="leg"><span><i style="background:#2a78d6"></i>t/h na hora</span><span><i style="background:#e3494899"></i>hora abaixo de 70% da média</span>'+(CO.previa&&CO.previa.linhas&&CO.previa.linhas.length?'<span><i style="background:#2a78d633;border:1px dashed #2a78d6"></i>prévia da hora atual (Monit)</span>':'')+'<span><i style="background:#1b3d2b;height:3px;vertical-align:3px"></i>acumulado (eixo da direita)</span></div>'+graficoHora(pts2)+'</div>';
+  const pts2=horas.map(h=>({h,v:porH[h].v,r:porH[h].r,n:porH[h].n,prev:porH[h].prev,va:porH[h].va,ha:porH[h].ha}));
+  h+='<div class="painel"><h3>'+(C_FR?esc(C_FR):(C_UNI||'Todas as unidades'))+' — cana colocada por hora</h3><div class="leg"><span><i style="background:#2a78d6"></i>t/h Solinftec</span>'+(ALC_ON?'<span><i style="background:#e08a00"></i>t/h Alarcom (colhedoras terceiros, pelo GPS)</span>':'')+'<span><i style="background:none;border:0;width:auto;color:#8a6d1f;font-weight:700">ha</i> hectares na hora</span><span><i style="background:#e3494899"></i>hora abaixo de 70% da média</span>'+(CO.previa&&CO.previa.linhas&&CO.previa.linhas.length?'<span><i style="background:#2a78d633;border:1px dashed #2a78d6"></i>prévia da hora atual (Monit)</span>':'')+'<span><i style="background:#1b3d2b;height:3px;vertical-align:3px"></i>acumulado (eixo da direita)</span><label style="margin-left:auto;cursor:pointer"><input type="checkbox" id="alc-on"'+(ALC_ON?' checked':'')+'> incluir colhedoras do Alarcom</label>'+(ALC_ON?'<span class="nota">'+(ALC.erro?'⚠ Alarcom: '+esc(ALC.erro):ALC.t?ALC.n+' colhedoras no Alarcom'+(ALC.shape?' · corte dentro do talhão':'')+' · lido às '+new Date(ALC.t).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'}):'carregando Alarcom…')+'</span>':'')+'</div>'+graficoHora(pts2)+'</div>';
   if(!C_FR){
-    const fr={}; calcula(base).forEach(o=>{ const f=fr[o.fr]||(fr[o.fr]={fr:o.fr,uni:o.uni,ton:0,tonOf:0,cor:0,vt:0,ha:0,recs:[],eq:new Set(),hs:new Set()}); f.recs.push(o); f.ton+=o.real; f.ha+=o.ha; f.cor+=o.cor; f.vt+=o.vel*o.cor; if(o.cor>0){ f.eq.add(o.eq); if(!o.prev){ f.hs.add(o.h); f.tonOf+=o.ton; } } });
+    const fr={}; calcula(base).forEach(o=>{ const f=fr[o.fr]||(fr[o.fr]={fr:o.fr,uni:o.uni,ton:0,tonOf:0,cor:0,vt:0,ha:0,haOf:0,recs:[],eq:new Set(),hs:new Set()}); f.recs.push(o); f.ton+=o.real; f.ha+=o.ha; f.cor+=o.cor; f.vt+=o.vel*o.cor; if(o.cor>0){ f.eq.add(o.eq); if(!o.prev){ f.hs.add(o.h); f.tonOf+=o.ton; f.haOf+=o.ha; } } });
     const L=Object.values(fr).sort((a,b)=>b.ton-a.ton);
-    const it=L.map(f=>({nome:f.fr,uni:f.uni,ton:f.ton,vel:f.cor?f.vt/f.cor:NaN})), cu=o=>o.uni==='CEMMA'?'#6250d6':'#2a78d6';
-    h+='<div class="dash2"><div class="painel"><h3>Cana colocada por frente <small>toque no nome para abrir</small></h3>'+(unis.length>1&&!C_UNI?'<div class="leg"><span><i style="background:#2a78d6"></i>COPLASA</span><span><i style="background:#6250d6"></i>CEMMA</span></div>':'')+ranking(it,'ton',v=>fmt(v)+' t',cu,'data-ab')+'</div>'+
+    const it=L.map(f=>({nome:f.fr,uni:f.uni,ton:f.ton,vel:f.cor?f.vt/f.cor:NaN})), cu=o=>o.uni==='TERCEIROS'?'#e08a00':o.uni==='CEMMA'?'#6250d6':o.uni==='CEM'?'#0f8a7a':'#2a78d6';
+    h+='<div class="dash2"><div class="painel"><h3>Cana colocada por frente <small>toque no nome para abrir</small></h3>'+(unis.length>1&&!C_UNI?'<div class="leg"><span><i style="background:#2a78d6"></i>COPLASA</span><span><i style="background:#6250d6"></i>CEMMA</span>'+(unis.includes('CEM')?'<span><i style="background:#0f8a7a"></i>CEM (Axiagro)</span>':'')+(unis.includes('TERCEIROS')?'<span><i style="background:#e08a00"></i>Terceiros (Alarcom)</span>':'')+'</div>':'')+ranking(it,'ton',v=>fmt(v)+' t',cu,'data-ab')+'</div>'+
        '<div class="painel"><h3>Velocidade de corte por frente <small>faixa verde = ideal</small></h3>'+ranking(it.slice().sort((a,b)=>(b.vel||0)-(a.vel||0)),'vel',v=>fmt(v,2)+' km/h',o=>velCor(o.vel),'data-ab',VEL_FX)+'</div></div>';
-    h+='<div class="painel"><h3>Por frente <small>toque na linha para abrir · TCH: digite para corrigir (fica salvo neste aparelho)</small></h3><table><tr><th>Frente</th><th class="n esc">Colhed.</th><th class="n" title="% corte × 24h × velocidade × TCH × espaçamento ÷ 10, somando as colhedoras">Prev. entrega 24h (t)</th><th class="n" title="% do tempo das colhedoras em corte">% corte</th><th class="n" title="% corte × 24h (por colhedora)">Prev. h corte</th><th class="n esc">Vel. km/h</th><th class="n">TCH</th><th class="n">Cana (t)</th><th class="n">t/h</th><th></th></tr>'+
-      L.map(f=>{ const t=tchDe(f.fr), P=projecao(f.recs); return '<tr class="cl" data-fr="'+esc(f.fr)+'"><td><b>'+esc(f.fr)+'</b> <small class="nota esc">'+esc(f.uni||'')+'</small></td><td class="n esc">'+f.eq.size+'</td><td class="n"><b>'+fmt(P.t)+'</b></td><td class="n">'+fmt(P.pc,1)+'%</td><td class="n">'+fHM(P.prevH)+'</td><td class="n esc">'+fmt(f.cor?f.vt/f.cor:NaN,2)+'</td><td class="n"><input type="number" step="0.1" data-tch="'+esc(f.fr)+'" value="'+(TCH_MAN[f.fr]||'')+'" placeholder="'+fmt(t.v,1)+'" title="'+t.f+'"> <span class="tag esc '+(t.f==='manual'?'m':t.f==='padrão'?'p':'')+'">'+t.f+'</span></td><td class="n"><b>'+fmt(f.ton)+'</b></td><td class="n">'+fmt(f.hs.size?f.tonOf/f.hs.size:NaN)+'</td><td><button class="rm" data-rm="'+esc(f.fr)+'" title="Remover esta frente do painel">✕</button></td></tr>'; }).join('')+
-      (()=>{ const T=L.reduce((a,f)=>{ a.recs=a.recs.concat(f.recs); a.ton+=f.ton; a.ha+=f.ha; a.cor+=f.cor; a.vt+=f.vt; a.tonOf+=f.tonOf; f.eq.forEach(x=>a.eq.add(x)); f.hs.forEach(x=>a.hs.add(x)); return a; },{recs:[],ton:0,ha:0,cor:0,vt:0,tonOf:0,eq:new Set(),hs:new Set()}); const PT=projecao(T.recs);
-        return '<tr style="background:#eef4ee;font-weight:700"><td>Total</td><td class="n esc">'+T.eq.size+'</td><td class="n">'+fmt(PT.t)+'</td><td class="n">'+fmt(PT.pc,1)+'%</td><td class="n">'+fHM(PT.prevH)+'</td><td class="n esc">'+fmt(T.cor?T.vt/T.cor:NaN,2)+'</td><td class="n" title="Cana total ÷ hectares totais ('+fmt(T.ton)+' t ÷ '+fmt(T.ha,1)+' ha)">'+fmt(T.ha?T.ton/T.ha:NaN,1)+' <span class="tag">pond.</span></td><td class="n">'+fmt(T.ton)+'</td><td class="n">'+fmt(T.hs.size?T.tonOf/T.hs.size:NaN)+'</td><td></td></tr>'; })()+'</table>'+
+    h+='<div class="painel"><h3>Por frente <small>toque na linha para abrir · TCH: digite para corrigir (fica salvo neste aparelho)</small></h3><table><tr><th>Frente</th><th class="n esc">Colhed.</th><th class="n" title="% corte × 24h × velocidade × TCH × espaçamento ÷ 10, somando as colhedoras">Prev. entrega 24h (t)</th><th class="n" title="% do tempo das colhedoras em corte">% corte</th><th class="n" title="% corte × 24h (por colhedora)">Prev. h corte</th><th class="n esc">Vel. km/h</th><th class="n">TCH</th><th class="n">Cana (t)</th><th class="n">t/h</th><th class="n" title="Hectares cortados no dia">Ha</th><th class="n" title="Hectares por hora (média das horas fechadas com corte)">Ha/h</th><th></th></tr>'+
+      L.map(f=>{ const t=tchDe(f.fr), P=projecao(f.recs); return '<tr class="cl" data-fr="'+esc(f.fr)+'"><td><b>'+esc(f.fr)+'</b> <small class="nota esc">'+esc(f.uni||'')+'</small></td><td class="n esc">'+f.eq.size+'</td><td class="n"><b>'+fmt(P.t)+'</b></td><td class="n">'+fmt(P.pc,1)+'%</td><td class="n">'+fHM(P.prevH)+'</td><td class="n esc">'+fmt(f.cor?f.vt/f.cor:NaN,2)+'</td><td class="n"><input type="number" step="0.1" data-tch="'+esc(f.fr)+'" value="'+(TCH_MAN[f.fr]||'')+'" placeholder="'+fmt(t.v,1)+'" title="'+t.f+'"> <span class="tag esc '+(t.f==='manual'?'m':t.f==='padrão'?'p':'')+'">'+t.f+'</span></td><td class="n"><b>'+fmt(f.ton)+'</b></td><td class="n">'+fmt(f.hs.size?f.tonOf/f.hs.size:NaN)+'</td><td class="n">'+fmt(f.ha,1)+'</td><td class="n">'+fmt(f.hs.size?f.haOf/f.hs.size:NaN,1)+'</td><td><button class="rm" data-rm="'+esc(f.fr)+'" title="Remover esta frente do painel">✕</button></td></tr>'; }).join('')+
+      (()=>{ const T=L.reduce((a,f)=>{ a.recs=a.recs.concat(f.recs); a.ton+=f.ton; a.ha+=f.ha; a.cor+=f.cor; a.vt+=f.vt; a.tonOf+=f.tonOf; a.haOf+=f.haOf; f.eq.forEach(x=>a.eq.add(x)); f.hs.forEach(x=>a.hs.add(x)); return a; },{recs:[],ton:0,ha:0,cor:0,vt:0,tonOf:0,haOf:0,eq:new Set(),hs:new Set()}); const PT=projecao(T.recs);
+        return '<tr style="background:#eef4ee;font-weight:700"><td>Total</td><td class="n esc">'+T.eq.size+'</td><td class="n">'+fmt(PT.t)+'</td><td class="n">'+fmt(PT.pc,1)+'%</td><td class="n">'+fHM(PT.prevH)+'</td><td class="n esc">'+fmt(T.cor?T.vt/T.cor:NaN,2)+'</td><td class="n" title="Cana total ÷ hectares totais ('+fmt(T.ton)+' t ÷ '+fmt(T.ha,1)+' ha)">'+fmt(T.ha?T.ton/T.ha:NaN,1)+' <span class="tag">pond.</span></td><td class="n">'+fmt(T.ton)+'</td><td class="n">'+fmt(T.hs.size?T.tonOf/T.hs.size:NaN)+'</td><td class="n">'+fmt(T.ha,1)+'</td><td class="n">'+fmt(T.hs.size?T.haOf/T.hs.size:NaN,1)+'</td><td></td></tr>'; })()+'</table>'+
       (OCULTAS.size?'<div class="nota" style="margin-top:8px">Removidas ('+OCULTAS.size+'): '+[...OCULTAS].map(x=>'<span class="chip" data-volta="'+esc(x)+'" title="Tocar para voltar">↺ '+esc(x)+'</span>').join(' ')+'</div>':'')+'</div>';
   } else {
-    const eq={}; EH.forEach(o=>{ const e=eq[o.eq]||(eq[o.eq]={eq:o.eq,ton:0,cor:0,vt:0,tot:0,esp:o.esp}); e.ton+=o.real; e.cor+=o.cor; e.vt+=o.vel*o.cor; e.tot+=o.tot; });
+    const eq={}; EH.forEach(o=>{ const e=eq[o.eq]||(eq[o.eq]={eq:o.eq,ton:0,cor:0,vt:0,tot:0,esp:o.esp,ha:0,haOf:0,hs:new Set(),alc:o.alc}); e.ton+=o.real; e.cor+=o.cor; e.vt+=o.vel*o.cor; e.tot+=o.tot; e.ha+=o.ha; if(o.cor>0&&!o.prev){ e.haOf+=o.ha; e.hs.add(o.h); } });
     const it=Object.values(eq).map(e=>({nome:e.eq,ton:e.ton,vel:e.cor?e.vt/e.cor:NaN})).sort((a,b)=>b.ton-a.ton);
     h+='<div class="dash2"><div class="painel"><h3>Cana colocada por colhedora</h3>'+ranking(it,'ton',v=>fmt(v)+' t',()=>'#2a78d6')+'</div>'+
        '<div class="painel"><h3>Velocidade por colhedora <small>faixa verde = ideal</small></h3>'+ranking(it.slice().sort((a,b)=>(b.vel||0)-(a.vel||0)),'vel',v=>fmt(v,2)+' km/h',o=>velCor(o.vel),'',VEL_FX)+'</div></div>';
-    h+='<div class="painel"><h3>Colhedoras da '+esc(C_FR)+' <small>'+(tchSel&&tchSel.f!=='manual'?'TCH '+fmt(tchSel.v,1)+' ('+tchSel.f+')':'')+'</small></h3><table><tr><th>Colhedora</th><th class="n">Linhas</th><th class="n">Horas corte</th><th class="n">% corte</th><th class="n">Vel. km/h</th><th class="n">Cana (t)</th></tr>'+
-      Object.values(eq).sort((a,b)=>b.ton-a.ton).map(e=>'<tr><td><b>'+esc(e.eq)+'</b></td><td class="n">'+(e.esp===3?'2':'1')+'</td><td class="n">'+fHM(e.cor)+'</td><td class="n">'+fmt(e.tot?e.cor/e.tot*100:NaN)+'%</td><td class="n">'+fmt(e.cor?e.vt/e.cor:NaN,2)+'</td><td class="n"><b>'+fmt(e.ton)+'</b></td></tr>').join('')+'</table></div>';
+    h+='<div class="painel"><h3>Colhedoras da '+esc(C_FR)+' <small>'+(tchSel&&tchSel.f!=='manual'?'TCH '+fmt(tchSel.v,1)+' ('+tchSel.f+')':'')+'</small></h3><table><tr><th>Colhedora</th><th class="n">Linhas</th><th class="n">Horas corte</th><th class="n">% corte</th><th class="n">Vel. km/h</th><th class="n">Cana (t)</th><th class="n">Ha</th><th class="n">Ha/h</th></tr>'+
+      Object.values(eq).sort((a,b)=>b.ton-a.ton).map(e=>'<tr><td><b>'+esc(e.eq)+'</b>'+(e.alc?' <span class="tag" style="background:#e08a00;color:#fff">Alarcom</span>':'')+'</td><td class="n">'+(e.esp===3?'2':'1')+'</td><td class="n">'+fHM(e.cor)+'</td><td class="n">'+fmt(e.tot?e.cor/e.tot*100:NaN)+'%</td><td class="n">'+fmt(e.cor?e.vt/e.cor:NaN,2)+'</td><td class="n"><b>'+fmt(e.ton)+'</b></td><td class="n">'+fmt(e.ha,1)+'</td><td class="n">'+fmt(e.hs.size?e.haOf/e.hs.size:NaN,1)+'</td></tr>').join('')+'</table></div>';
   }
-  h+='<div class="nota">Conta igual ao Painel de Colheita: <b>% do tempo em corte × velocidade × TCH × espaçamento (1,5 m; 3 m na colhedora de 2 linhas) ÷ 10</b>, por colhedora e por hora. TCH: semanal (Detalhado) &gt; TMD pelos talhões onde a frente esteve (GPS) &gt; padrão <input type="number" id="tch-pad" value="'+TCH_PADRAO+'" style="width:56px"> t/ha. Velocidade ideal de <input type="number" step="0.5" id="vfx0" value="'+VEL_FX[0]+'" style="width:52px"> a <input type="number" step="0.5" id="vfx1" value="'+VEL_FX[1]+'" style="width:52px"> km/h (fica salvo neste aparelho). '+
+  h+='<div class="nota">'+(CO.cem&&CO.cem.linhas&&CO.cem.linhas.length?'<b>CEM:</b> colhedoras da Axiagro (planilha RPA - Axiagro Online), corte = atividade de corte/colheita sem parada apontada; TCH pela fazenda (TMD), senão o padrão. ':CO.cem&&CO.cem.erro?'⚠ CEM: '+esc(CO.cem.erro)+'. ':'')+(ALC_ON?'<b>Alarcom (laranja):</b> colhedoras de terceiros rastreadas pelo Alarcom. Sem apontamento de operação, o corte é estimado pelo GPS: ligada e andando entre '+fmt(VCORTE[0],1)+' e '+fmt(VCORTE[1],1)+' km/h'+(ALC.shape?', dentro de um talhão (shape)':' (sem o shape: confira se o Apps Script foi implantado)')+'. TCH dos terceiros: TMD/semanal dos talhões onde a frente cortou, senão o padrão. Hectares = distância cortando × espaçamento; cana = hectares × TCH (padrão, ou o que você digitar na frente). Colhedora que também está na Solinftec conta uma vez só. ':'')+'Conta igual ao Painel de Colheita: <b>% do tempo em corte × velocidade × TCH × espaçamento (1,5 m; 3 m na colhedora de 2 linhas) ÷ 10</b>, por colhedora e por hora. TCH: semanal (Detalhado) &gt; TMD pelos talhões onde a frente esteve (GPS) &gt; padrão <input type="number" id="tch-pad" value="'+TCH_PADRAO+'" style="width:56px"> t/ha. Velocidade ideal de <input type="number" step="0.5" id="vfx0" value="'+VEL_FX[0]+'" style="width:52px"> a <input type="number" step="0.5" id="vfx1" value="'+VEL_FX[1]+'" style="width:52px"> km/h (fica salvo neste aparelho). '+
      (CO.tchLido?'TCH recalculado às '+new Date(CO.tchLido).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})+'. ':'')+(CO.aviso?esc(CO.aviso):'')+'</div>';
   $('m-colheita').innerHTML=h;
   document.querySelectorAll('[data-u]').forEach(c=>c.onclick=()=>{ C_UNI=c.dataset.u; lsS('coa-c-uni',C_UNI); C_FR=''; desenhaColheita(); });
+  if($('alc-on')) $('alc-on').onchange=e=>{ ALC_ON=e.target.checked; lsS('coa-alc-on',ALC_ON); if(ALC_ON) alcCarregar(true); desenhaColheita(); };
   $('sel-fr').onchange=e=>{ C_FR=e.target.value; lsS('coa-c-fr',C_FR); desenhaColheita(); };
   document.querySelectorAll('[data-ab]').forEach(c=>c.onclick=()=>{ C_FR=c.dataset.ab; lsS('coa-c-fr',C_FR); desenhaColheita(); scrollTo({top:0,behavior:'smooth'}); });
   ['vfx0','vfx1'].forEach((id,k)=>$(id).onchange=e=>{ const v=num(e.target.value); if(v>0){ VEL_FX[k]=v; if(VEL_FX[0]>VEL_FX[1]) VEL_FX.reverse(); lsS('coa-vel-fx',VEL_FX); } desenhaColheita(); });
@@ -224,10 +277,10 @@ function desenhaColheita(){
 
 // ===================== CAMINHÕES (Alarcom) =====================
 // [v2] icones de caminhao (visto de cima, na cor da situacao, apontando o rumo) + radar de chuva, igual ao Monitor_Alarcom
-const COR={andando:'#1e8f4e',vazio:'#1e63c6',parado:'#e0a106',deslig:'#7a828a',manut:'#7b1fa2',semsinal:'#3d4247'};
-const NOME={andando:'Andando',vazio:'Indo p/ campo (vazio)',parado:'Parado ligado',deslig:'Desligado',manut:'Manutenção (oficina)',semsinal:'Sem sinal (+30 min)'};
+const COR={andando:'#1e8f4e',vazio:'#1e63c6',parado:'#e0a106',deslig:'#7a828a',manut:'#7b1fa2',semsinal:'#3d4247',estrada:'#d32f2f'};
+const NOME={andando:'Andando',vazio:'Indo p/ campo (vazio)',parado:'Parado ligado',deslig:'Desligado',manut:'Manutenção (oficina)',semsinal:'Sem sinal (+30 min)',estrada:'Parado na estrada'};
 const OFICINA={lat:-20.903772,lon:-49.786296,raio:0.35}, USINAS={CEMMA:{lat:-20.827537868239958,lon:-49.76483652933371},COPLASA:{lat:-20.992125771602304,lon:-49.89380934380898}};
-let DADOS=[], UNI='', ST='', FASE='';
+let DADOS=[], UNI='', ST='', FASE='', CHEG=null;
 const FASES={T1:{n:'T1 · Desloc. Vazio',c:'#1e63c6'},T2:{n:'T2 · Campo',c:'#2e7d32'},T3:{n:'T3 · Desloc. Carreg.',c:'#e65100'},T4:{n:'T4 · Usina',c:'#455a64'}};
 const tagFase=o=>o.Ciclo&&FASES[o.Ciclo]?'<span class="tf" style="background:'+FASES[o.Ciclo].c+'">'+o.Ciclo+'</span>':'';
 // a data pode vir como "26/11/2026 16:30:00" (texto) ou "2026-11-26T19:30:00.000Z" (data do Google)
@@ -258,7 +311,7 @@ function icoCam(cor,ang){ const t=svgCamTopo(2,cor), esc0=.8, S=Math.round(t.L*e
 function icoLista(cor){ const t=svgCamTopo(2,cor); return '<span class="ic-cam"><span style="transform:translate(-50%,-50%) rotate(90deg) scale(.55)">'+t.svg+'</span></span>'; }
 
 const mapa=L.map('mapa',{zoomControl:true}).setView([-20.9,-49.8],10);
-const FUNDOS={ ruas:L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}),
+const FUNDOS={ ruas:L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,attribution:'Mapa © Esri'}),
   sat:L.layerGroup([L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,attribution:'Imagens © Esri'}),L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',{maxZoom:19}),L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}',{maxZoom:19})]) };
 let FUNDO=ls('coa-fundo','ruas'); if(!FUNDOS[FUNDO]) FUNDO='ruas';
 function aplicarFundo(){ Object.entries(FUNDOS).forEach(([k,l])=>{ if(k===FUNDO){ if(!mapa.hasLayer(l)) l.addTo(mapa); } else if(mapa.hasLayer(l)) mapa.removeLayer(l); });
@@ -321,12 +374,66 @@ function recebeCaminhoes(txt){
   const d=JSON.parse(txt); if(!checa(d)) return;
   const L0=d.linhas||[], cab=L0[0]||[], agora=Date.now();
   DADOS=L0.slice(1).map(r=>{ const o={}; cab.forEach((c,j)=>o[c]=r[j]); o.ts=parseDH(o.DataHora); o.lat=num(o.Latitude); o.lon=num(o.Longitude); o.vel=num(o.Velocidade)||0;
-    o.st=situacao(o,agora); if(o.st==='andando'&&o.Ciclo==='T1') o.st='vazio'; if(o.st==='semsinal'||o.st==='manut') o.Ciclo='';
+    o.st=o.Sit||situacao(o,agora); if(o.Estrada==='1') o.st='estrada'; if(o.st==='andando'&&o.Ciclo==='T1') o.st='vazio'; if(o.st==='semsinal'||o.st==='manut') o.Ciclo='';
     if(isFinite(o.lat)&&isFinite(o.lon)){ const rl=rumoCam(o), rs=parseFloat(o.Rumo); o.ang=isFinite(rs)?rs:rl; } return o; }).filter(o=>o.Frota);
   lsS('coa-rumo',RUMO);
+  CHEG=d.cheg?{cheg:d.cheg,prev:d.prev||[],fut:d.fut||[],viag:d.viag||null,t:Date.parse(d.lido)||agora}:null;
+  $('msg2').innerHTML=(d.avisos||[]).length?'<div class="aviso">⚠ '+esc(d.avisos.join(' · '))+'</div>':'';
   $('sub').textContent=DADOS.length+' caminhões · lido às '+new Date(d.lido||agora).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'});
   desenhaCaminhoes();
 }
+const hhmm=t=>new Date(t).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit',timeZone:'America/Sao_Paulo'});
+const nomeSt=o=>(o.st==='estrada'&&o.Ponto?'Parado em '+o.Ponto:NOME[o.st])+(o.st==='estrada'&&+o.ParadoMin?' · '+idade(+o.ParadoMin*6e4):'');
+// Previsto x Realizado na usina por hora, mesma ideia do Monitor_Alarcom.
+// previsto = hora de chegada estimada quando o caminhão saiu carregado do campo; nas próximas horas, pela fase em que cada um está agora
+function colunasChegada(C,uni,todos){
+  const H=36e5, u=x=>!uni||x[0]===uni, h0=Math.floor(C.t/H)*H, hj=new Date(C.t-9*H), ini=Date.UTC(hj.getUTCFullYear(),hj.getUTCMonth(),hj.getUTCDate(),9), out=[];
+  for(let i=-4;i<=5;i++){ const a=h0+i*H, b=a+H; if(a<ini) continue; const em=x=>u(x)&&x[2]>=a&&x[2]<b, c={ini:a,fim:b,tipo:i<0?'passou':i?'futuro':'agora'};
+    if(i<=0){ c.real=C.cheg.filter(em).length; const p=C.prev.filter(em); c.prev=p.length; c.lp=p.map(x=>x[1]); }
+    if(i===0){ const t3=C.fut.filter(x=>u(x)&&x[3]==='T3'), vem=t3.filter(x=>x[2]<b), nv=new Set(vem.map(x=>x[0]+x[1])); c.vem=vem.length; c.lv=vem.map(x=>x[1]+' ~'+hhmm(x[2])); c.la=C.prev.filter(x=>u(x)&&!x[3]&&x[2]<b&&!nv.has(x[0]+x[1])).map(x=>x[1]); }
+    if(i>0){ const f=C.fut.filter(x=>em(x)&&(todos||x[3]==='T3')); c.prev=f.length; c.lp=f.map(x=>x[1]+' ('+x[3]+')'); }
+    out.push(c); }
+  return out; }
+function desenhaChegadas(){
+  $('pcheg').style.display=CHEG?'':'none'; if(!CHEG) return;
+  const todos=ls('coa-ch-todos',true), vp=ls('coa-ch-prev',true), carga=+ls('coa-ch-carga',71)||71, cols=colunasChegada(CHEG,UNI,todos);
+  $('cfg-todos').checked=todos; $('cfg-prev').checked=vp; if(document.activeElement!==$('cfg-carga')) $('cfg-carga').value=carga;
+  const nU=DADOS.filter(o=>o.Ciclo==='T4'&&(!UNI||o.Destino===UNI)).length;
+  $('cheg-res').textContent='· '+(UNI?'usina '+UNI:'as duas usinas')+' · estoque agora ~'+fmt(nU*carga)+' t ('+nU+' caminhões na usina)';
+  const W=Math.max(320,$('gcheg').clientWidth||900), cel=W<620, Ht=cel?230:290, pl=cel?24:38, pr=6, pt=46, pb=26, fs=cel?10.5:14, n=cols.length, bw=(W-pl-pr)/n, base=Ht-pb;
+  const mx=Math.max(4,Math.ceil(Math.max(...cols.map(c=>Math.max(vp?c.prev||0:0,(c.real||0)+(c.vem||0))))/4)*4), y=v=>pt+(base-pt)*(1-v/mx), tx=(x,yy,t,cor,b,f)=>'<text x="'+x+'" y="'+yy+'" font-size="'+(f||fs)+'" text-anchor="middle" fill="'+cor+'"'+(b?' font-weight="700"':'')+'>'+t+'</text>';
+  let g='<svg viewBox="0 0 '+W+' '+Ht+'" height="'+Ht+'" role="img" aria-label="Previsto e realizado na usina por hora">', frente='';
+  cols.forEach((c,i)=>{ if(c.tipo==='agora') g+='<rect x="'+(pl+i*bw)+'" y="2" width="'+bw+'" height="'+(base-2)+'" fill="#fff6d6" rx="5"/>'; });
+  for(let k=0;k<=4;k++){ const v=mx*k/4; g+='<line x1="'+pl+'" x2="'+(W-pr)+'" y1="'+y(v)+'" y2="'+y(v)+'" stroke="#eee9de"/><text x="'+(pl-5)+'" y="'+(y(v)+4)+'" font-size="'+(fs-1)+'" text-anchor="end" fill="#5b665f">'+v+'</text>'; }
+  cols.forEach((c,i)=>{ const x=pl+i*bw, w=bw*.38, xa=x+bw*.1, xb=vp?x+bw*.52:x+bw*.31, hr=hhmm(c.ini)+' às '+hhmm(c.fim);
+    if(vp) g+='<rect x="'+xa+'" y="'+y(c.prev)+'" width="'+w+'" height="'+(base-y(c.prev))+'" fill="#b7dcc5" rx="2"><title>'+esc(hr+' · previsto: '+c.prev+'\n'+(c.lp||[]).join(', '))+'</title></rect>'+tx(xa+w/2,y(c.prev)-4,c.prev,'#3d6b4f');
+    if(c.real!=null){ const top=c.real+(c.vem||0); g+='<rect x="'+xb+'" y="'+y(c.real)+'" width="'+w+'" height="'+(base-y(c.real))+'" fill="#1e7a46" rx="2"><title>'+esc(hr+' · chegou: '+c.real)+'</title></rect>';
+      if(c.vem) g+='<rect x="'+xb+'" y="'+y(top)+'" width="'+w+'" height="'+(y(c.real)-y(top))+'" fill="#fff" stroke="#1e7a46" stroke-width="1.6" stroke-dasharray="4 3"><title>'+esc('Ainda chega até '+hhmm(c.fim)+': '+c.vem+'\n'+c.lv.join(', '))+'</title></rect>';
+      g+=tx(xb+w/2,y(top)-4,c.real+(c.vem?'+'+c.vem:''),'#1e5e38',1); }
+    if(c.tipo==='agora'){ frente+=tx(x+bw/2,15,'AGORA','#8a5a00',1); if(vp&&c.la.length) frente+='<g>'+tx(x+bw/2,31,'⚠ '+c.la.length+(cel?' atras.':' atrasado'+(c.la.length>1?'s':'')),'#c62828',1)+'<title>'+esc('Saíram carregados e já deviam ter chegado, ou não chegam até '+hhmm(c.fim)+':\n'+c.la.join(', '))+'</title></g>'; }
+    g+=tx(x+bw/2,Ht-7,cel?hhmm(c.ini).slice(0,2)+'h':hhmm(c.ini),c.tipo==='agora'?'#8a5a00':'#5b665f',c.tipo==='agora'); });
+  $('gcheg').innerHTML=g+frente+'</svg>'; desenhaViagens(carga); }
+let VIAG_AB=ls('coa-viag-ab','');
+function desenhaViagens(carga){
+  const V=CHEG&&CHEG.viag; $('pviag').style.display=V?'':'none'; if(!V) return;
+  const L=V.map(r=>({uni:r[0],frota:r[1],faz:r[2],saida:+r[3],cheg:+r[4],ida:+r[5],campo:r[6]===''?NaN:+r[6],fr:r[7]||(r[2]?'Faz '+r[2]+' (sem frente)':'Sem fazenda'),fonte:r[8]})).filter(v=>!UNI||v.uni===UNI);
+  const G={}; L.forEach(v=>{ const g=G[v.fr]||(G[v.fr]={fr:v.fr,uni:new Set(),v:[],cam:new Set(),faz:new Set()}); g.v.push(v); g.uni.add(v.uni); g.cam.add(v.frota); if(v.faz) g.faz.add(v.faz); });
+  const med=a=>{ a=a.filter(isFinite).sort((x,y)=>x-y); return a.length?a[a.length>>1]:NaN; }, mn=m=>isFinite(m)?Math.round(m)+' min':'-';
+  const lista=Object.values(G).sort((a,b)=>b.v.length-a.v.length), agora=Date.now();
+  $('viag-res').textContent='· '+L.length+' viagens hoje · ~'+fmt(L.length*carga)+' t'+(UNI?' · '+UNI:'');
+  let h='<table><tr><th>Frente</th><th class="n">Viagens</th><th class="n" title="viagens × carga padrão">~ Toneladas</th><th class="n" title="viagens na última hora">Última hora</th><th class="n">Caminhões</th><th class="n" title="mediana: saiu do campo carregado até chegar na usina">Ida carregado</th><th class="n" title="mediana do tempo no campo (fila + carregamento)">No campo</th><th class="n">Última chegada</th></tr>';
+  lista.forEach(g=>{ const ult=Math.max(...g.v.map(v=>v.cheg)), h1=g.v.filter(v=>agora-v.cheg<=3600e3).length;
+    h+='<tr class="cl" data-vf="'+esc(g.fr)+'"><td><b>'+esc(g.fr)+'</b> <small class="nota">'+esc([...g.uni].join('/'))+(g.faz.size?' · faz '+esc([...g.faz].slice(0,3).join(', ')):'')+'</small></td><td class="n"><b>'+g.v.length+'</b></td><td class="n">'+fmt(g.v.length*carga)+'</td><td class="n">'+h1+'</td><td class="n">'+g.cam.size+'</td><td class="n">'+mn(med(g.v.map(v=>v.ida)))+'</td><td class="n">'+mn(med(g.v.map(v=>v.campo)))+'</td><td class="n">'+hhmm(ult)+'</td></tr>';
+    if(VIAG_AB===g.fr) h+='<tr><td colspan="8" style="background:#f7f9f6"><div style="display:flex;flex-wrap:wrap;gap:6px">'+g.v.slice().sort((a,b)=>b.cheg-a.cheg).map(v=>'<span class="chip" title="'+esc((v.fonte||'')+(v.faz?' · fazenda '+v.faz:''))+'">'+esc(v.frota)+' · saiu '+hhmm(v.saida)+' → usina '+hhmm(v.cheg)+' ('+Math.round(v.ida)+' min)</span>').join('')+'</div></td></tr>'; });
+  if(!lista.length) h+='<tr><td colspan="8" class="nota">Nenhuma viagem completa hoje ainda.</td></tr>';
+  else h+='<tr style="background:#eef4ee;font-weight:700"><td>Total</td><td class="n">'+L.length+'</td><td class="n">'+fmt(L.length*carga)+'</td><td class="n">'+L.filter(v=>agora-v.cheg<=3600e3).length+'</td><td class="n">'+new Set(L.map(v=>v.frota)).size+'</td><td class="n">'+mn(med(L.map(v=>v.ida)))+'</td><td class="n">'+mn(med(L.map(v=>v.campo)))+'</td><td></td></tr>';
+  $('tviag').innerHTML=h+'</table>';
+  document.querySelectorAll('[data-vf]').forEach(tr=>tr.onclick=()=>{ VIAG_AB=VIAG_AB===tr.dataset.vf?'':tr.dataset.vf; lsS('coa-viag-ab',VIAG_AB); desenhaViagens(carga); });
+}
+$('cfg-todos').onchange=e=>{ lsS('coa-ch-todos',e.target.checked); desenhaChegadas(); };
+$('cfg-prev').onchange=e=>{ lsS('coa-ch-prev',e.target.checked); desenhaChegadas(); };
+$('cfg-carga').onchange=e=>{ lsS('coa-ch-carga',+e.target.value||71); desenhaChegadas(); };
+window.addEventListener('resize',()=>{ if(ABA==='caminhoes') desenhaChegadas(); });
 function desenhaCaminhoes(){
   const unis=[...new Set(DADOS.map(o=>o.Unidade).filter(Boolean))].sort();
   $('unid2').innerHTML=[''].concat(unis).map(u=>'<span class="chip'+(u===UNI?' on':'')+'" data-u2="'+esc(u)+'">'+(u||'Todas')+'</span>').join('');
@@ -334,20 +441,22 @@ function desenhaCaminhoes(){
   const q=$('busca').value.trim().toLowerCase();
   const base=DADOS.filter(o=>(!UNI||o.Unidade===UNI)&&(!q||[o.Frota,o.Placa,o.Transportadora].join(' ').toLowerCase().includes(q)));
   const cont={}; base.forEach(o=>cont[o.st]=(cont[o.st]||0)+1);
-  $('kpis2').innerHTML=Object.keys(NOME).filter(k=>['andando','parado','deslig','semsinal'].includes(k)||cont[k]).map(k=>'<div class="kpi clic'+(ST===k?' on':'')+'" style="--c:'+COR[k]+'" data-s="'+k+'"><b>'+NOME[k]+'</b><div class="v">'+(cont[k]||0)+'</div></div>').join('');
-  document.querySelectorAll('[data-s]').forEach(c=>c.onclick=()=>{ ST=ST===c.dataset.s?'':c.dataset.s; desenhaCaminhoes(); });
-  const cf={}; base.forEach(o=>{ if(o.Ciclo) cf[o.Ciclo]=(cf[o.Ciclo]||0)+1; });
-  $('fases2').innerHTML='<span class="chip'+(FASE?'':' on')+'" data-fa="">Todas as fases</span>'+Object.keys(FASES).map(k=>'<span class="chip'+(FASE===k?' on':'')+'" data-fa="'+k+'" style="'+(FASE===k?'background:'+FASES[k].c+';border-color:'+FASES[k].c:'border-color:'+FASES[k].c+';color:'+FASES[k].c)+'"><b>'+FASES[k].n+'</b> '+(cf[k]||0)+'</span>').join('');
-  document.querySelectorAll('[data-fa]').forEach(c=>c.onclick=()=>{ FASE=c.dataset.fa; desenhaCaminhoes(); });
+  const nf=k=>base.filter(o=>o.Ciclo===k).length;
+  const c8=[['','Total',base.length,'#173d2a'],['T1',FASES.T1.n,nf('T1'),'#5b2d8a'],['T2',FASES.T2.n,nf('T2'),'#1e6a3c'],['T3',FASES.T3.n,nf('T3'),'#8a5a00'],['T4',FASES.T4.n,nf('T4'),'#21528f'],['estrada','Parado na estrada',cont.estrada||0,COR.estrada],['manut','Manutenção',cont.manut||0,COR.manut],['semsinal','Sem sinal',cont.semsinal||0,COR.semsinal]];
+  $('kpis2').innerHTML=c8.map(([k,r,v,c])=>'<div class="c8'+(FASE===k?' on':'')+'" data-fa="'+k+'"><div class="v" style="color:'+c+'">'+v+'</div><div class="r">'+r+'</div></div>').join('');
+  $('fases2').innerHTML=['','andando','vazio','parado','deslig'].map(k=>'<span class="chip'+(ST===k?' on':'')+'" data-s="'+k+'">'+(k?NOME[k]+' <b>'+(cont[k]||0)+'</b>':'Todas as situações')+'</span>').join('');
+  document.querySelectorAll('[data-s]').forEach(c=>c.onclick=()=>{ ST=ST===c.dataset.s?'':c.dataset.s; FASE=''; desenhaCaminhoes(); });
+  document.querySelectorAll('[data-fa]').forEach(c=>c.onclick=()=>{ FASE=FASE===c.dataset.fa?'':c.dataset.fa; ST=''; desenhaCaminhoes(); });
+  desenhaChegadas();
   $('leg2').innerHTML=Object.keys(NOME).map(k=>'<span>'+icoLista(COR[k])+' '+NOME[k].replace(' (+30 min)','')+'</span>').join('')+'<span>🏭 usina</span><span>🔧 oficina</span>';
-  const ordem=Object.keys(NOME), vis=base.filter(o=>(!ST||o.st===ST)&&(!FASE||o.Ciclo===FASE)).sort((a,b)=>ordem.indexOf(a.st)-ordem.indexOf(b.st)||String(a.Frota).localeCompare(String(b.Frota),'pt-BR',{numeric:true}));
+  const ordem=Object.keys(NOME), vis=base.filter(o=>(!ST||o.st===ST)&&(!FASE||o.Ciclo===FASE||o.st===FASE)).sort((a,b)=>ordem.indexOf(a.st)-ordem.indexOf(b.st)||String(a.Frota).localeCompare(String(b.Frota),'pt-BR',{numeric:true}));
   camada.clearLayers(); const pts=[], mk={};
   vis.forEach(o=>{ if(!isFinite(o.lat)||!isFinite(o.lon)||(Math.abs(o.lat)<1&&Math.abs(o.lon)<1)) return; pts.push([o.lat,o.lon]);
     mk[o.Frota]=L.marker([o.lat,o.lon],{icon:icoCam(COR[o.st],o.ang),zIndexOffset:o.st==='andando'?500:o.st==='semsinal'?0:250})
       .bindTooltip(esc(o.Frota)+(o.Ciclo?' · '+o.Ciclo:''),{direction:'top',offset:[0,-10]})
-      .bindPopup('<b>'+esc(o.Frota)+'</b> · '+esc(o.Placa)+'<br><span style="color:'+COR[o.st]+';font-weight:700">'+NOME[o.st]+'</span>'+(o.Ciclo&&FASES[o.Ciclo]?' · <b style="color:'+FASES[o.Ciclo].c+'">'+FASES[o.Ciclo].n+'</b>':'')+' · '+fmt(o.vel)+' km/h<br>'+esc(o.Transportadora||'')+'<br>'+esc(o.Endereco||'')+'<br><small>'+esc(o.DataHora)+(isFinite(o.ts)?' (há '+idade(Date.now()-o.ts)+')':'')+'</small>').addTo(camada); });
+      .bindPopup('<b>'+esc(o.Frota)+'</b> · '+esc(o.Placa)+'<br><span style="color:'+COR[o.st]+';font-weight:700">'+esc(nomeSt(o))+'</span>'+(o.Ciclo&&FASES[o.Ciclo]?' · <b style="color:'+FASES[o.Ciclo].c+'">'+FASES[o.Ciclo].n+'</b>':'')+' · '+fmt(o.vel)+' km/h'+(+o.Chega?'<br>Chega na usina ~<b>'+hhmm(+o.Chega)+'</b>':'')+'<br>'+esc(o.Transportadora||'')+'<br>'+esc(o.Endereco||'')+'<br><small>'+esc(o.DataHora)+(isFinite(o.ts)?' (há '+idade(Date.now()-o.ts)+')':'')+'</small>').addTo(camada); });
   if(!enquadrou&&pts.length&&$('mapa').offsetWidth){ mapa.invalidateSize(); mapa.fitBounds(pts,{paddingTopLeft:[30,50],paddingBottomRight:[30,innerWidth<820?60:130],maxZoom:13}); enquadrou=true; }
-  $('lista').innerHTML=vis.map(o=>'<div class="it" data-f="'+esc(o.Frota)+'">'+icoLista(COR[o.st])+'<div><div class="nm">'+esc(o.Frota)+' '+tagFase(o)+' <small style="display:inline">'+esc(o.Placa)+'</small></div><small>'+esc(o.Endereco||o.Transportadora||'')+'</small></div><div class="dir"><span style="color:'+COR[o.st]+';font-weight:600">'+NOME[o.st]+'</span><br>'+(o.st==='andando'?fmt(o.vel)+' km/h · ':'')+(isFinite(o.ts)?'há '+idade(Date.now()-o.ts):'sem horário')+'</div></div>').join('')||'<div class="it">Nenhum caminhão.</div>';
+  $('lista').innerHTML=vis.map(o=>'<div class="it" data-f="'+esc(o.Frota)+'">'+icoLista(COR[o.st])+'<div><div class="nm">'+esc(o.Frota)+' '+tagFase(o)+' <small style="display:inline">'+esc(o.Placa)+'</small></div><small>'+esc(o.Endereco||o.Transportadora||'')+'</small></div><div class="dir"><span style="color:'+COR[o.st]+';font-weight:600">'+esc(nomeSt(o))+'</span><br>'+(o.st==='andando'?fmt(o.vel)+' km/h · ':'')+(isFinite(o.ts)?'há '+idade(Date.now()-o.ts):'sem horário')+'</div></div>').join('')||'<div class="it">Nenhum caminhão.</div>';
   document.querySelectorAll('[data-f]').forEach(e=>e.onclick=()=>{ const m=mk[e.dataset.f]; if(m){ mapa.setView(m.getLatLng(),14); m.openPopup(); if(innerWidth<820) $('mapa').scrollIntoView({behavior:'smooth'}); } });
 }
 $('busca').oninput=desenhaCaminhoes;
