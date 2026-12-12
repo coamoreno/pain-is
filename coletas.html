@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="pt-br"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Coletas COA</title>
+<style>
+:root{--ok:#2e7d32;--ruim:#c62828;--esp:#757575;--az:#1565c0}
+body{font:15px system-ui,Segoe UI,Arial;margin:0;background:#f4f6f8;color:#222}
+header{background:#14532d;color:#fff;padding:12px 14px;display:flex;align-items:center;gap:10px}
+header h1{font-size:18px;margin:0;flex:1} header a{color:#fff;font-size:13px}
+main{padding:10px;max-width:640px;margin:auto}
+.card{background:#fff;border-radius:10px;box-shadow:0 1px 3px rgba(0,0,0,.12);margin-bottom:10px;padding:10px 12px}
+.card h2{font-size:14px;margin:0 0 8px;color:#555;text-transform:uppercase;letter-spacing:.5px}
+.lin{display:flex;align-items:center;gap:8px;padding:8px 0;border-top:1px solid #eee}
+.lin:first-of-type{border-top:0}
+.bola{width:12px;height:12px;border-radius:50%;flex:none}
+.nome{font-weight:600;min-width:95px}.info{flex:1;font-size:13px;color:#444}
+button{border:0;border-radius:8px;padding:8px 10px;font:600 13px system-ui;background:#e3f2fd;color:var(--az)}
+button.ver{background:#ffebee;color:var(--ruim)} button.lig{background:#e8f5e9;color:var(--ok)}
+#msg{font-size:12px;color:#666;text-align:center;margin:6px} .aviso{background:#fff3e0;color:#e65100;padding:8px;border-radius:8px;font-size:13px}
+input{font:15px system-ui;padding:8px;border:1px solid #ccc;border-radius:8px;width:60%}
+</style></head><body>
+<header><h1>Coletas COA</h1><a href="./">Painel COA ›</a></header>
+<main>
+ <div id="login" class="card" style="display:none"><h2>Senha</h2><input id="senha" type="password" placeholder="senha do painel"> <button id="entra">Entrar</button></div>
+ <div id="tela" style="display:none">
+  <div class="card"><h2>Coletas</h2><div id="col"></div></div>
+  <div class="card"><h2>PCs com a extensão</h2><div id="pcs"></div></div>
+ </div>
+ <div id="msg"></div>
+</main>
+<script>
+const API='https://script.google.com/macros/s/AKfycbwrcvH4yJ9Spa6X4aXv8MnGMoYMX5VHtNm_hl7wOVZ5Qcg_55IhhXSYHqJu9Sc93k01xA/exec';
+const NOMES={monit:'Monit',monit_tpl:'Monit TPL',variaveis:'Variáveis',realizacao:'Realização',alarcom:'Alarcom',ctt:'CTT Mapa',cubo_bal:'CUBO_BAL'};
+const ORDEM=['monit','monit_tpl','variaveis','realizacao','alarcom'];
+const $=id=>document.getElementById(id);
+let senha=''; try{ senha=localStorage.getItem('coletasSenha')||''; }catch(e){}
+function tempo(s){ if(s==null) return '-'; if(s<90) return s+' s'; if(s<5400) return Math.round(s/60)+' min'; if(s<172800) return Math.round(s/3600)+' h'; return Math.round(s/86400)+' dias'; }
+function hora(ms){ const d=new Date(ms); return d.toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit'})+' '+d.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'}); }
+async function chama(cmd){
+  $('msg').textContent='atualizando...';
+  try{
+    const r=await fetch(API,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({acao:'vezPainel',senha,cmd})});
+    const j=await r.json();
+    if(j.erro==='senha'){ try{localStorage.removeItem('coletasSenha');}catch(e){} senha=''; mostraLogin('Senha errada.'); return; }
+    if(!j.ok||!j.pcs){ $('msg').textContent='O Apps Script ainda está na versão antiga (falta publicar a versão nova).'; return; }
+    desenha(j); $('msg').textContent='atualizado '+new Date().toLocaleTimeString('pt-BR')+' · atualiza sozinho a cada 30 s';
+  }catch(e){ $('msg').textContent='sem conexão com a nuvem: '+e.message; }
+}
+function desenha(j){
+  $('login').style.display='none'; $('tela').style.display='';
+  const lim=j.vezMs/1000; let h='';
+  const ks=ORDEM.concat(Object.keys(j.coletas).filter(k=>!ORDEM.includes(k)&&k!=='ctt'&&k!=='cubo_bal'));
+  ks.forEach(k=>{
+    const c=j.coletas[k]; let cor='var(--ruim)', txt='nenhum PC está coletando', bt='';
+    if(c&&!c.livre){ cor='var(--ok)'; txt='<b>'+c.pc+'</b> · sinal há '+tempo(c.idade)+' · desde '+hora(c.desde);
+      bt='<button data-passar="'+k+'">Passar vez</button>'; }
+    else if(c){ txt='PARADA · último PC '+c.pc+' há '+tempo(c.idade); }
+    h+='<div class="lin"><span class="bola" style="background:'+cor+'"></span><span class="nome">'+(NOMES[k]||k)+'</span><span class="info">'+txt+'</span>'+bt+'</div>';
+  });
+  $('col').innerHTML=h;
+  const ps=Object.keys(j.pcs).sort((a,b)=>j.pcs[a].visto-j.pcs[b].visto); h='';
+  if(!ps.length) h='<div class="aviso">Nenhum PC com a extensão ainda.</div>';
+  ps.forEach(pc=>{
+    const p=j.pcs[pc], on=p.visto<lim, n=Object.values(j.coletas).filter(c=>c.pc===pc&&!c.livre).length;
+    const cor=p.pausado?'var(--esp)':on?'var(--ok)':'#bbb';
+    const txt=(p.pausado?'<b>DESLIGADO pelo celular</b> · ':'')+(on?'ligado':'sem sinal há '+tempo(p.visto))+(n?' · '+n+' coleta(s) aqui':'');
+    const bt=p.pausado?'<button class="lig" data-pc="'+pc+'" data-on="0">Ligar</button>':'<button class="ver" data-pc="'+pc+'" data-on="1">Desligar</button>';
+    h+='<div class="lin"><span class="bola" style="background:'+cor+'"></span><span class="nome">'+pc+'</span><span class="info">'+txt+'</span>'+bt+'</div>';
+  });
+  $('pcs').innerHTML=h;
+}
+document.addEventListener('click',e=>{
+  const b=e.target.closest('button'); if(!b) return;
+  if(b.dataset.passar){ if(confirm('Passar a vez de '+(NOMES[b.dataset.passar]||b.dataset.passar)+' para outro PC? O PC atual fica 15 min sem ela (se não houver outro PC ligado, ela fica parada esse tempo).')) chama({tipo:'passar',coleta:b.dataset.passar}); }
+  else if(b.dataset.pc){ const on=b.dataset.on==='1'; if(confirm((on?'Desligar':'Ligar')+' as coletas no '+b.dataset.pc+'?'+(on?' Outro PC ligado assume em até 1 min.':''))) chama({tipo:'pausa',pc:b.dataset.pc,on}); }
+});
+function mostraLogin(m){ $('tela').style.display='none'; $('login').style.display=''; $('msg').textContent=m||''; }
+$('entra').onclick=()=>{ senha=$('senha').value.trim(); try{localStorage.setItem('coletasSenha',senha);}catch(e){} chama(); };
+if(senha) chama(); else mostraLogin();
+setInterval(()=>{ if(senha&&!document.hidden) chama(); },30000);
+</script></body></html>
