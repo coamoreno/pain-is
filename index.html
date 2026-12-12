@@ -65,11 +65,11 @@ td input{width:64px;font-size:13px;padding:3px 5px;border:1px solid var(--lin);b
   <div class="painel" id="pcheg" style="display:none"><h3>📦 Previsto x Realizado na usina por hora <small id="cheg-res"></small></h3>
     <div class="cfgc"><label>carga padrão <input type="number" id="cfg-carga" min="1" max="200"> t</label><label><input type="checkbox" id="cfg-todos"> contar também campo (T2), vazios (T1) e usina (T4)</label><label><input type="checkbox" id="cfg-prev"> mostrar previsto</label></div>
     <div id="gcheg"></div><div class="leg" style="margin:4px 0 0"><span><i style="background:#b7dcc5"></i>previsto</span><span><i style="background:#1e7a46"></i>chegou na usina</span><span><i style="background:#fff;outline:1.5px dashed #1e7a46"></i>ainda chega nesta hora</span><span>(em viagens)</span></div></div>
-  <div class="painel" id="pviag" style="display:none"><h3>🚚 Viagens por frente <small id="viag-res"></small></h3><div id="tviag"></div><div class="nota" style="margin-top:6px">Viagem = saiu carregado do campo e chegou na usina (pelo GPS, hoje desde as 06h). A frente vem da fazenda onde o caminhão carregou: é a frente que tem colhedora cortando nessa fazenda. Toneladas = viagens × carga padrão do gráfico acima. Toque na frente para ver as viagens.</div></div>
   <div class="filtros"><input id="busca" placeholder="Buscar frota, placa ou transportadora"></div>
   <div class="filtros" id="fases2"></div>
   <div class="leg2" id="leg2"></div>
   <div class="corpo"><div id="mapa"></div><div class="lista" id="lista"></div></div>
+  <div class="painel" id="pviag" style="display:none"><h3>🚚 Viagens por frente <small id="viag-res"></small></h3><div id="tviag"></div><div class="nota" style="margin-top:6px">Viagem = saiu carregado do campo e chegou na usina (pelo GPS, hoje desde as 06h). A frente vem da fazenda onde o caminhão carregou: é a frente que tem colhedora cortando nessa fazenda. Toneladas = viagens × carga padrão do gráfico acima. Toque na frente para ver as viagens.</div></div>
 </main>
 <script>
 const $=id=>document.getElementById(id), esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -233,7 +233,7 @@ function desenhaColheita(){
     '<div class="kpi" style="--c:#2a78d6"><b>Cana colocada (estimada)</b><div class="v">'+fmt(ton)+' t</div><small>'+fmt(ha,1)+' ha cortados</small></div>'+
     '<div class="kpi" style="--c:#1baf7a"><b>Ritmo médio</b><div class="v">'+fmt(horasOf.length?tonOf/horasOf.length:NaN)+' t/h</div><small>média das '+horasOf.length+' horas fechadas com corte</small></div>'+
     '<div class="kpi" style="--c:#8a6d1f"><b>Ha/hora</b><div class="v">'+fmt(horasOf.length?horasOf.reduce((a,h)=>a+porH[h].ha,0)/horasOf.length:NaN,1)+' ha/h</div><small>média das horas fechadas · '+fmt(ha,1)+' ha no dia</small></div>'+
-    '<div class="kpi" style="--c:#6250d6"><b>Horas de corte</b><div class="v">'+fHM(cor)+'</div><small>'+nCol+' colhedoras cortando · '+fmt(PJ.pc,1)+'% do tempo → prev. '+fmt(PJ.prevH,1)+' h'+'/colhed. em 24h</small></div>'+
+    '<div class="kpi" style="--c:#6250d6"><b>Horas de corte (prev. 24h)</b><div class="v">'+fmt(PJ.prevH,1)+' h'+'</div><small>por colhedora · '+fmt(PJ.pc,1)+'% do tempo em corte × 24h · '+nCol+' colhedoras cortando</small></div>'+
     '<div class="kpi" style="--c:#e08a00"><b>Projeção 24h</b><div class="v">'+fmt(PJ.t)+' t</div><small>% corte × 24h × vel. × TCH × espaçamento</small></div>'+
     (!tchSel&&ha>0?'<div class="kpi" style="--c:#e34948"><b>TCH médio</b><div class="v">'+fmt(ton/ha,1)+'</div><small>cana total ÷ hectares ('+fmt(ha,1)+' ha)</small></div>':'')+
     (tchSel?'<div class="kpi" style="--c:#e34948"><b>TCH usado</b><div class="v">'+fmt(tchSel.v,1)+'</div><small>'+tchSel.f+(tchSel.faz?' · '+esc(tchSel.faz.join(', ')):'')+'</small></div>':'')+
